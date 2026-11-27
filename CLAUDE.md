@@ -1,5 +1,7 @@
 # CLAUDE.md – Fridge Rezepte
 
+@AGENTS.md
+
 Leitfaden für Claude (und Menschen), die an diesem Projekt arbeiten. Enthält die Produktentscheidungen aus dem Brainstorming und die technischen Regeln. Bei Widersprüchen zwischen Code und dieser Datei: nachfragen, dann diese Datei aktualisieren.
 
 ## Produktidee
@@ -59,12 +61,12 @@ Die KI-Anbindung liegt hinter einer eigenen Schnittstelle (`lib/ai/`), damit der
 
 ## Technik
 
-- **Frontend/Backend:** Next.js (App Router) + TypeScript, Tailwind CSS, PWA (Manifest + Service Worker).
+- **Frontend/Backend:** Next.js 16 (App Router, `src/proxy.ts` statt Middleware, Cache Components aus) + TypeScript, Tailwind CSS 4, PWA (Manifest + `public/sw.js`).
 - **Datenbank, Login, Speicher, Realtime:** Supabase (Postgres, Auth, Storage für Nutzerfotos, Realtime für Einkaufsliste). Gratis-Plan; Hinweis: pausiert nach 1 Woche Inaktivität.
 - **Hosting:** Vercel (Gratis-Plan).
 - **Crawler:** Node/TypeScript-Skript, läuft geplant (z. B. GitHub Actions Cron oder Supabase Edge Function), schreibt in Supabase.
-- **i18n:** next-intl (de, en).
-- **Barcode:** Browser-Kamera mit einer Open-Source-Scanner-Bibliothek (z. B. ZXing).
+- **i18n:** eigene, schlanke Lösung in `src/lib/i18n/` (Wörterbücher de/en, Sprache aus Cookie/Profil, sonst Browsersprache). Neue UI-Texte immer in beiden Sprachen anlegen; ein Test prüft, dass beide dieselben Schlüssel haben.
+- **Barcode:** Browser-Kamera mit ZXing (`@zxing/browser`), Produktsuche über `/api/barcode/[code]` (Open Food Facts, nur für eingeloggte Nutzer).
 - **Tests:** Vitest für Logik (Skalierung, Matching, Planung), Playwright für wichtige Abläufe.
 
 ## Datenmodell (Entwurf)
@@ -83,9 +85,17 @@ Row Level Security in Supabase: Nutzer sehen nur Daten ihrer Haushalte.
 ## Roadmap
 
 1. **CLAUDE.md** (diese Datei) ✓
-2. **Grundgerüst + Kühlschrank:** Next.js-Projekt, Supabase, Login, Haushalt + Einladung, Zutaten manuell und per Barcode erfassen.
+2. **Grundgerüst + Kühlschrank:** Next.js-Projekt, Supabase, Login, Haushalt + Einladung, Zutaten manuell und per Barcode erfassen. ✓
 3. **Rezepte + Planung:** Blog-Sammler, Rezeptsuche nach Zutaten, Portionen-/Tage-Rechnung, geteilte Einkaufsliste.
 4. **Foto-Erkennung + Feinschliff:** DeepSeek-Foto, KI-Rezepte/Wochenplan, PWA-Installation, Deployment auf Vercel.
+
+## Projektstruktur
+
+- `src/app/(app)/` – eingeloggte Seiten mit Navigation unten: `fridge`, `fridge/scan`, `household`, `profile`
+- `src/app/login`, `src/app/auth/callback`, `src/app/setup` – Login, E-Mail-Bestätigung, Hinweis bei fehlender Konfiguration
+- `src/lib/` – reine Logik (Einheiten, Zutaten-Matching, Open Food Facts, Einladungscodes) + Supabase-Clients + Datenzugriff (`data.ts`)
+- `supabase/migrations/` – Datenbankschema inkl. RLS; Haushalt anlegen/beitreten/verlassen nur über die SQL-Funktionen `create_household`, `join_household`, `leave_household`
+- `tests/` – Vitest-Unit-Tests
 
 ## Regeln für die Arbeit am Code
 
@@ -94,3 +104,5 @@ Row Level Security in Supabase: Nutzer sehen nur Daten ihrer Haushalte.
 - Kostenbewusst: keine neuen bezahlten Dienste ohne Rückfrage. KI-Aufrufe sparsam, Ergebnisse cachen, wo erlaubt.
 - Mobile-first gestalten, Daumen-Bedienung, schnelle Ladezeiten.
 - Kernlogik (Skalierung, Matching, Planung) mit Unit-Tests absichern.
+- Schemaänderungen nur als neue Datei in `supabase/migrations/`, nie bestehende Migrationen ändern. Jede neue Tabelle bekommt RLS.
+- Vor dem Commit: `npm run typecheck && npm run lint && npm test && npm run build`.
